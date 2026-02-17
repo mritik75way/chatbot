@@ -13,12 +13,16 @@
     "@google/generative-ai": "^0.24.1",
     "@reduxjs/toolkit": "^2.11.2",
     "@tailwindcss/vite": "^4.1.18",
+    "@types/react-syntax-highlighter": "^15.5.13",
     "antd": "^6.3.0",
+    "lucide-react": "^0.570.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
     "react-redux": "^9.2.0",
     "react-router": "^7.13.0",
+    "react-syntax-highlighter": "^16.1.0",
+    "redux-persist": "^6.0.0",
     "tailwindcss": "^4.1.18"
   },
   "devDependencies": {

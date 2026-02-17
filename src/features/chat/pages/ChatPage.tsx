@@ -1,97 +1,99 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { nanoid } from "@reduxjs/toolkit";
-import { type RootState } from "../../../app/store";
-import { addMessage } from "../chatSlice";
-import { useSendMessageMutation } from "../api/geminiApi";
+import { type RootState, type AppDispatch } from "../../../app/store";
+import { sendMessageStream } from "../chatSlice";
+import MessageBubble from "../components/MessageBubble";
+import ChatSidebar from "../components/ChatSidebar";
 import { Button, Input } from "antd";
-import ReactMarkdown from "react-markdown";
 
 export default function ChatPage() {
-  const dispatch = useDispatch();
-  const messages = useSelector((state: RootState) => state.chat.messages);
+  const dispatch = useDispatch<AppDispatch>();
+  const { sessions, currentSessionId, loading } = useSelector((state: RootState) => state.chat);
+  
+  const messages = useMemo(() => {
+    return sessions?.[currentSessionId]?.messages || [];
+  }, [sessions, currentSessionId]);
 
-  const [text, setText] = useState("");
-  const [sendMessage, {isLoading}] = useSendMessageMutation();
-
+  const [text, setText] = useState(""); 
+  const [image, setImage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({
       behavior: "smooth",
     });
-  }, [messages]);
+  }, [messages, currentSessionId]);
 
-  const send = async () => {
-    if (!text.trim()) return;
-
-    const userText = text;
-    setText("");
-
-    dispatch(
-      addMessage({
-        id: nanoid(),
-        role: "user",
-        content: userText,
-      }),
-    );
-
-    try {
-      const res = await sendMessage({
-        message: userText,
-      }).unwrap();
-
-      dispatch(
-        addMessage({
-          id: nanoid(),
-          role: "assistant",
-          content: res.text,
-        }),
-      );
-    } catch {
-      dispatch(
-        addMessage({
-          id: nanoid(),
-          role: "assistant",
-          content: "Error contacting AI.",
-        }),
-      );
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImage(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
-  return (
-    <div className="flex flex-col h-full bg-gray-50 rounded-xl p-4">
-      <div className="flex-1 overflow-y-auto space-y-2">
-        {messages.map((m) => {
-          const isUser = m.role === "user";
-          return (
-            <div
-              key={m.id}
-              className={`flex ${isUser ? "justify-end" : "justify-start"}`}
-            >
-              <div
-                className={`max-w-[70%] px-4 py-2 rounded-xl shadow-sm ${
-                  isUser ? "bg-blue-500 text-white" : "bg-white border"
-                }`}
-              >
-                <ReactMarkdown>{m.content}</ReactMarkdown>
-              </div>
-            </div>
-          );
-        })}
-        <div ref={bottomRef} />
-      </div>
+  const send = async () => {
+    if (!text.trim() && !image) return;
 
-      <div className="flex gap-2 pt-2">
-        <Input
-          value={text}
-          disabled={isLoading}
-          onChange={(e) => setText(e.target.value)}
-          onPressEnter={send}
-        />
-        <Button type="primary" loading={isLoading} onClick={send}>
-          Send
-        </Button>
+    const userText = text;
+    const userImage = image;
+    setText("");
+    setImage(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+
+    dispatch(sendMessageStream({ message: userText, image: userImage || undefined }));
+  };
+
+  return (
+    <div className="flex h-full bg-gray-50 rounded-xl overflow-hidden">
+      <ChatSidebar />
+      <div className="flex-1 flex flex-col p-4 w-full max-w-full">
+        <div className="flex-1 overflow-y-auto space-y-2">
+          {messages.map((m) => (
+            <MessageBubble key={m.id} message={m} />
+          ))}
+          <div ref={bottomRef} />
+        </div>
+
+        <div className="flex flex-col gap-2 pt-2">
+          {image && (
+            <div className="relative w-fit">
+              <img src={image} alt="Preview" className="h-20 rounded-lg border" />
+              <button
+                onClick={() => {
+                  setImage(null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
+                className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs"
+              >
+                ×
+              </button>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+            />
+            <Button onClick={() => fileInputRef.current?.click()}>📷</Button>
+            <Input
+              value={text}
+              disabled={loading}
+              onChange={(e) => setText(e.target.value)}
+              onPressEnter={send}
+            />
+            <Button type="primary" loading={loading} onClick={send}>
+              Send
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );
